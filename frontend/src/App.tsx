@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import "./App.css";
 import { api } from "./api";
-import { AddTaskForm } from "./components/AddTaskForm";
+import { SmartAddBar } from "./components/SmartAddBar";
 import { TaskList } from "./components/TaskList";
 import type { Task, TaskDraft } from "./types";
 
@@ -42,7 +42,7 @@ export default function App() {
     <main className="app">
       <h1>Smart Todo</h1>
 
-      <AddTaskForm onCreate={handleCreate} />
+      <SmartAddBar onCreate={handleCreate} />
 
       {loading && <p className="empty-state">Loading tasks…</p>}
       {loadError && <p className="smart-add__error">{loadError}</p>}
