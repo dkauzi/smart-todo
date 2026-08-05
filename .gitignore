@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Environment
+.env
+.env.local
+
+# Backend data
+backend/data/*.db
+backend/data/*.db-journal
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/
+
+# Coverage
+.coverage
+htmlcov/
