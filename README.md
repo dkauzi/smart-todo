@@ -7,11 +7,27 @@ it gets parsed into a title, due date, and priority before you confirm it.
 
 ![Add-with-AI preview, showing the "Offline fallback" badge, resolved title and date](docs/smart-add-preview.png)
 
-I built this as a scoped technical exercise, so I'm optimizing for readable
-code and defensible decisions over breadth of features. Everything below is
-the reasoning I'd want to walk through in a review.
+## What this is
 
-## Quick start
+- **A normal to-do list.** Add, check off, edit, and delete tasks.
+- **One AI shortcut.** Type a task the way you'd say it out loud — *"remind me
+  to submit taxes next Monday at noon"* — and click **Add with AI**. It reads
+  out a title, a date, and (if relevant) a priority, and shows them to you to
+  confirm or fix before anything is saved. Nothing is ever added silently.
+- **It never breaks if the AI is unavailable.** No internet, no API key, the
+  AI service is down — the app quietly switches to a simpler built-in helper
+  instead of failing. You'll see a small "offline" label when that happens,
+  but adding tasks always works.
+- **Every change is checked automatically.** The badge above is a live test
+  run — 23 automated tests plus a full build, on every commit.
+
+Jump to: [Try it](#try-it) · [How it's built](#how-its-built) ·
+[The AI feature, in detail](#the-ai-feature-in-detail) · [Testing](#testing) ·
+[Trade-offs](#trade-offs--what-id-do-with-more-time)
+
+## Try it
+
+One command starts both halves of the app:
 
 ```bash
 git clone <this-repo>
@@ -19,11 +35,11 @@ cd smart-todo
 make dev
 ```
 
-That's `docker compose up --build` under the hood: FastAPI on
-`http://localhost:8000`, the React app on `http://localhost:5173`. No API key
-required — see [The LLM feature](#the-llm-feature) for what happens without one.
+Then open **http://localhost:5173**. This works immediately with no setup —
+the AI feature uses its offline fallback until you add a Claude API key, so
+there's nothing to configure just to see it run.
 
-To enable the real Claude-backed parsing instead of the offline fallback:
+To turn on real Claude-backed parsing:
 
 ```bash
 cp .env.example backend/.env
@@ -31,50 +47,52 @@ cp .env.example backend/.env
 make dev
 ```
 
-**Without Docker**, run the two halves directly:
+**Prefer not to use Docker?**
 
 ```bash
-make install     # backend venv + pip install, frontend npm install
-make dev-local   # uvicorn --reload on :8000 + vite dev on :5173
+make install     # one-time setup: backend venv + frontend npm install
+make dev-local    # backend on :8000, frontend on :5173, both with hot reload
 ```
 
-## Project structure
+---
+
+## How it's built
+
+*The rest of this README is the technical detail — the reasoning I'd walk
+through in a code review.*
+
+Two independent processes talking over HTTP: a Python API and a React app.
+No shared build step, no monorepo tooling — the simplest thing that works at
+this size (see [Trade-offs](#trade-offs--what-id-do-with-more-time) for when
+I'd revisit that).
 
 ```
-backend/
+backend/                  FastAPI + SQLModel (SQLite)
   app/
-    models.py         # SQLModel Task (also the create/update/read schemas)
-    crud.py            # plain data-access functions, no HTTP concerns
-    database.py         # SQLite engine/session
+    models.py              Task model — also the create/update/read schemas
+    crud.py                 plain data-access functions, no HTTP concerns
+    database.py              SQLite engine/session
     routers/
-      tasks.py          # CRUD endpoints
-      assistant.py       # POST /api/assistant/parse
+      tasks.py               CRUD endpoints
+      assistant.py            POST /api/assistant/parse
     llm/
-      parser.py          # Claude tool-use call + response validation
-      fallback.py         # deterministic regex/heuristic parser
-  tests/                  # pytest — CRUD, fallback parser, mocked LLM parser
-frontend/
+      parser.py               Claude tool-use call + response validation
+      fallback.py               deterministic regex/heuristic parser
+  tests/                    pytest — CRUD, fallback parser, mocked LLM parser
+frontend/                 React + Vite + TypeScript
   src/
-    api.ts               # fetch wrapper, one function per endpoint
+    api.ts                  fetch wrapper, one function per endpoint
     components/
-      TaskList.tsx / TaskItem.tsx   # list, toggle, inline rename, delete
-      SmartAddBar.tsx                # the AI feature's UI
+      TaskList.tsx / TaskItem.tsx   list, toggle, inline rename, delete
+      SmartAddBar.tsx                the AI feature's UI
 ```
 
-Backend and frontend are independent processes talking over HTTP — no shared
-build step, no monorepo tooling. For a project this size that's the simplest
-thing that could work; see [Trade-offs](#trade-offs--what-id-do-with-more-time)
-for when I'd revisit it.
+## The AI feature, in detail
 
-## The LLM feature
-
-**Natural-language → task.** You type something like *"remind me to submit
-taxes next Monday at noon"* and hit **Add with AI**; the app shows an editable
-preview (title / due date / priority) that you confirm or adjust before
-anything is saved. I picked this over smart-labeling or a bulk summarizer
-because it's the one with an actual UX payoff you can feel in a 30-second demo,
-and it forces the interesting design question: what happens when the model is
-wrong, slow, or unavailable.
+**Natural-language → task.** I picked this over smart-labeling or a bulk
+summarizer because it's the one with an actual UX payoff you can feel in a
+30-second demo, and it forces the interesting design question: what happens
+when the model is wrong, slow, or unavailable.
 
 ### Prompt strategy
 
@@ -114,9 +132,9 @@ Every failure mode degrades to a **deterministic regex/heuristic parser**
 `POST /api/assistant/parse` therefore **always returns 200**. The response
 carries a `source` (`"llm"` or `"fallback"`) and a `warning` when it degraded,
 and the frontend surfaces both as a badge + inline note in the preview rather
-than hiding the fact that the offline path was used. I'd rather the interview
-demo visibly show "offline fallback" than pretend the AI feature works when
-it silently didn't.
+than hiding the fact that the offline path was used. I'd rather the demo
+visibly show "offline fallback" than pretend the AI feature works when it
+silently didn't.
 
 The fallback parser is intentionally not a general date-parsing library — it
 covers today/tomorrow, weekday names ("next Friday"), a handful of
