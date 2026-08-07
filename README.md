@@ -1,5 +1,7 @@
 # Smart Todo
 
+[![CI](https://github.com/dkauzi/smart-todo/actions/workflows/ci.yml/badge.svg)](https://github.com/dkauzi/smart-todo/actions/workflows/ci.yml)
+
 A small task manager with one real AI feature: type a task in plain English and
 it gets parsed into a title, due date, and priority before you confirm it.
 
@@ -139,6 +141,10 @@ make test             # both suites
 make test-backend      # pytest — 20 tests
 make test-frontend      # vitest — 3 tests
 ```
+
+Both suites (plus lint and the frontend production build) also run in CI on
+every push and PR to `main` — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+That's the badge at the top of this file.
 
 Backend coverage:
 - CRUD endpoints (`test_tasks_api.py`) against an in-memory SQLite engine
