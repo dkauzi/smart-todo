@@ -12,7 +12,11 @@ class Settings(BaseSettings):
 
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-haiku-4-5-20251001"
-    anthropic_timeout_seconds: float = 8.0
+
+    openrouter_api_key: str | None = None
+    openrouter_model: str = "anthropic/claude-haiku-4.5"
+
+    llm_timeout_seconds: float = 8.0
 
     @property
     def cors_origin_list(self) -> list[str]:

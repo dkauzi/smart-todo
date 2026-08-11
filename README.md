@@ -19,7 +19,7 @@ it gets parsed into a title, due date, and priority before you confirm it.
   instead of failing. You'll see a small "offline" label when that happens,
   but adding tasks always works.
 - **Every change is checked automatically.** The badge above is a live test
-  run — 23 automated tests plus a full build, on every commit.
+  run — 27 automated tests plus a full build, on every commit.
 
 Jump to: [Try it](#try-it) · [How it's built](#how-its-built) ·
 [The AI feature, in detail](#the-ai-feature-in-detail) · [Testing](#testing) ·
@@ -43,7 +43,8 @@ To turn on real Claude-backed parsing:
 
 ```bash
 cp .env.example backend/.env
-# edit backend/.env and set ANTHROPIC_API_KEY
+# edit backend/.env and set ANTHROPIC_API_KEY, or OPENROUTER_API_KEY if
+# that's the key you have on hand — either works, see below
 make dev
 ```
 
@@ -116,6 +117,21 @@ reasoning. Paying for a larger model here would be a latency and cost tax
 with no accuracy upside — matching model size to task is itself part of the
 design, not an afterthought.
 
+### Two ways to reach the same model
+
+`backend/app/llm/parser.py` can call Claude Haiku two ways, tried in order:
+
+1. **Anthropic direct** (`ANTHROPIC_API_KEY`) — native tool-use API.
+2. **OpenRouter** (`OPENROUTER_API_KEY`), only if the first isn't configured —
+   an OpenAI-compatible gateway that can also route to `anthropic/claude-haiku-4.5`.
+   Same model, same forced-tool-call schema, just a different transport for
+   whichever key you happen to have on hand.
+
+Both paths share the one JSON schema and the one response validator
+(`_parse_tool_response`) — the only provider-specific code is building the
+request and pulling the tool call back out of two slightly different response
+shapes. Neither key is required; see below.
+
 ### Error handling & fallback
 
 Every failure mode degrades to a **deterministic regex/heuristic parser**
@@ -123,8 +139,8 @@ Every failure mode degrades to a **deterministic regex/heuristic parser**
 
 | Failure | Behavior |
 |---|---|
-| No `ANTHROPIC_API_KEY` set | Skips the API call entirely, uses fallback |
-| Network error / timeout (8s cap) | Caught, logged, uses fallback |
+| Neither `ANTHROPIC_API_KEY` nor `OPENROUTER_API_KEY` set | Skips the API call entirely, uses fallback |
+| Network error / timeout (8s cap), either provider | Caught, logged, uses fallback |
 | Model responds without a tool call | Caught, logged, uses fallback |
 | Tool response has an empty/invalid title | Caught, logged, uses fallback |
 | Tool response has an out-of-enum priority | Silently dropped to `null` — not fatal, doesn't need a fallback |
@@ -156,7 +172,7 @@ the project's scope is.
 
 ```bash
 make test             # both suites
-make test-backend      # pytest — 20 tests
+make test-backend      # pytest — 24 tests
 make test-frontend      # vitest — 3 tests
 ```
 
@@ -170,11 +186,12 @@ Backend coverage:
 - The fallback parser (`test_fallback_parser.py`) — relative weekdays, time-of-day
   parsing, priority keywords, the "no date mentioned" case — against a fixed
   reference date so the date math is deterministic.
-- The LLM parser (`test_llm_parser.py`) — the Anthropic client is injected, so
-  these tests hand `parse_task_text` a `MagicMock` and assert on every path:
-  happy path, no API key, the client raising, a response with no tool call, an
-  empty title, an invalid priority enum value. No network calls, no API key
-  needed to run the suite.
+- The LLM parser (`test_llm_parser.py`) — both provider clients are injected,
+  so these tests hand `parse_task_text` MagicMocks and assert on every path:
+  the Anthropic happy path, the OpenRouter happy path, neither key set, either
+  client raising, a response with no tool call, an empty title, an invalid
+  priority enum value, and that Anthropic wins when both keys are configured.
+  No network calls, no real key needed to run the suite.
 
 Frontend coverage (`SmartAddBar.test.tsx`) mocks `api.parseTaskText` to check
 the quick-add path skips the assistant entirely, the LLM-sourced preview
@@ -208,6 +225,10 @@ server and the containerized build.
 
 ## Environment variables
 
-See [`.env.example`](.env.example). Only `ANTHROPIC_API_KEY` matters for the
-LLM feature — everything else has a sane default and the app is fully
-functional with it unset.
+See [`.env.example`](.env.example). Only `ANTHROPIC_API_KEY` *or*
+`OPENROUTER_API_KEY` matters for the LLM feature (Anthropic wins if both are
+set) — everything else has a sane default and the app is fully functional
+with both unset.
+
+Only `backend/.env` should ever hold a real key — `.env.example` is a
+template and must stay checked into git with empty values.
